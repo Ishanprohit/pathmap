@@ -1,0 +1,291 @@
+import { useState, useEffect } from 'react'
+import { D, R, KW, CK, IQ, N } from './data'
+
+const LV = ['Starter', 'Explorer', 'Builder', 'Shipper', 'Job-ready']
+const dk = d => d.toISOString().slice(0, 10)
+const load = () => { try { return JSON.parse(localStorage.getItem('pathmap') || 'null') } catch { return null } }
+const rng = (w, S) => [Math.floor((w * N) / S.weeks), Math.floor(((w + 1) * N) / S.weeks)]
+const isProject = i => +i % 3 === 2
+const xpOf = S =>
+  Object.entries(S.done).reduce((s, [i, v]) => s + (v ? (isProject(i) ? 25 : 10) : 0), 0) +
+  S.notes.length * 15 + (S.focus || 0) * 5
+const streak = S => {
+  const ds = S.days || []
+  let n = 0
+  const d = new Date()
+  if (!ds.includes(dk(d))) d.setDate(d.getDate() - 1)
+  while (ds.includes(dk(d))) { n++; d.setDate(d.getDate() - 1) }
+  return n
+}
+const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
+const ext = { target: '_blank', rel: 'noopener noreferrer' }
+
+function Row({ i, S, pop, onToggle }) {
+  const m = Math.round((S.hours * 60) / (N / S.weeks))
+  const d = S.done[i]
+  const r = S.field === 'wd' && R[i]
+  const yt = 'https://www.youtube.com/results?search_query='
+  return (
+    <label className={`task ${d ? 'd' : ''} ${pop === i ? 'pop' : ''}`} style={{ fontWeight: 400, margin: 0 }}>
+      <input type="checkbox" checked={!!d} onChange={e => onToggle(i, e.target.checked)} />
+      <span>
+        {D[S.field].t[i]}
+        {isProject(i) && <b className="tag">Project</b>}
+        <br /><small className="mute">about {m} min</small>
+        {r && (
+          <span className="links">
+            <a href={r[0]} {...ext}>Learn</a>
+            <a href={yt + encodeURIComponent(r[1])} {...ext}>Watch</a>
+            <a href={yt + encodeURIComponent(r[1] + ' hindi')} {...ext}>Watch in Hindi</a>
+            <a href={r[2]} {...ext}>Practice</a>
+          </span>
+        )}
+      </span>
+    </label>
+  )
+}
+
+function Onboard({ onStart }) {
+  const [f, setF] = useState({ name: '', field: 'wd', hours: 8, weeks: 12 })
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  return (
+    <div className="in">
+      <h1>Your first job, in weeks you can count.</h1>
+      <p className="mute">Pick a field and a pace. PathMap gives you a plan, tracks it, and adjusts when life gets in the way.</p>
+      <label htmlFor="nm">Your name</label>
+      <input id="nm" value={f.name} onChange={set('name')} autoComplete="given-name" />
+      <label htmlFor="fd">Field you want to enter</label>
+      <select id="fd" value={f.field} onChange={set('field')}>
+        {Object.entries(D).map(([k, v]) => <option key={k} value={k}>{v.n}</option>)}
+      </select>
+      <label htmlFor="hr">Hours you can give each week</label>
+      <input id="hr" type="number" min="2" max="40" value={f.hours} onChange={set('hours')} />
+      <label htmlFor="wk">Timeline</label>
+      <select id="wk" value={f.weeks} onChange={set('weeks')}>
+        <option value="6">6 weeks (intense)</option>
+        <option value="9">9 weeks</option>
+        <option value="12">12 weeks</option>
+      </select>
+      <p style={{ marginTop: 20 }}>
+        <button onClick={() => onStart({
+          name: f.name.trim() || 'Friend', field: f.field,
+          hours: Math.min(40, Math.max(2, +f.hours || 8)), weeks: +f.weeks,
+          week: 0, done: {}, notes: [], projects: [], days: [], focus: 0, chk: {}
+        })}>Create my roadmap</button>
+      </p>
+    </div>
+  )
+}
+
+export default function App() {
+  const [S, setS] = useState(load)
+  const [tab, setTab] = useState('home')
+  const [msg, setMsg] = useState('')
+  const [pop, setPop] = useState(-1)
+  const [note, setNote] = useState('')
+  const [timer, setTimer] = useState(null)
+  const [now, setNow] = useState(Date.now())
+  const [toast, setToast] = useState('')
+  const [sure, setSure] = useState(false)
+  const [proj, setProj] = useState({ t: '', l: '', d: '' })
+
+  useEffect(() => { try { S ? localStorage.setItem('pathmap', JSON.stringify(S)) : localStorage.removeItem('pathmap') } catch { /* ignore */ } }, [S])
+  useEffect(() => { try { const t = localStorage.getItem('pathmap-theme'); if (t) document.documentElement.dataset.theme = t } catch { /* ignore */ } }, [])
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1800); return () => clearTimeout(id) }, [toast])
+  useEffect(() => {
+    if (!timer) return
+    const id = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(id)
+  }, [timer])
+  useEffect(() => {
+    if (timer && now >= timer) {
+      setTimer(null)
+      setS(s => ({ ...s, focus: (s.focus || 0) + 1 }))
+      setToast('Focus session done: +5 XP')
+    }
+  }, [now, timer])
+
+  const today = () => dk(new Date())
+  const addDay = s => (s.days || []).includes(today()) ? s.days : [...(s.days || []), today()]
+  const go = t => { setTab(t); setMsg('') }
+
+  const toggle = (i, on) => {
+    setS(s => ({ ...s, done: { ...s.done, [i]: on }, days: on ? addDay(s) : s.days }))
+    if (on) { setPop(i); setToast(`+${isProject(i) ? 25 : 10} XP`); setTimeout(() => setPop(-1), 500) }
+  }
+  const finish = () => {
+    const [a, b] = rng(S.week, S)
+    let d = 0
+    for (let i = a; i < b; i++) if (S.done[i]) d++
+    const p = d / (b - a)
+    setS({ ...S, notes: [...S.notes, { w: S.week, t: note, p }], week: S.week + 1, days: addDay(S) })
+    setNote('')
+    setMsg(p >= 0.8 ? 'Strong week. Your next tasks are ready.'
+      : p >= 0.5 ? 'Solid progress. Unfinished tasks moved to the top of next week.'
+      : 'Slow weeks happen. Nothing is lost: unfinished tasks are carried over. If this pace is too heavy, reset with fewer hours.')
+    setToast('Week finished: +15 XP')
+  }
+  const theme = () => {
+    const r = document.documentElement
+    const cur = r.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')
+    const n = cur === 'dark' ? 'light' : 'dark'
+    r.dataset.theme = n
+    try { localStorage.setItem('pathmap-theme', n) } catch { /* ignore */ }
+  }
+  const share = () => {
+    const t = `${S.name}’s PathMap: ${D[S.field].n}, week ${Math.min(S.week + 1, S.weeks)} of ${S.weeks}, ${Object.values(S.done).filter(Boolean).length}/${N} tasks done, ${streak(S)}-day streak, ${S.projects.length} projects.`
+    ;(navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => setToast('Progress copied'), () => setToast('Copy blocked in this view'))
+  }
+  const reset = () => { if (sure) { setS(null); setSure(false); setTab('home') } else setSure(true) }
+
+  if (!S) return <main><Onboard onStart={s => setS(s)} /></main>
+
+  const doneN = Object.values(S.done).filter(Boolean).length
+  const pct = Math.round((doneN / N) * 100)
+  const row = i => <Row key={i} i={i} S={S} pop={pop} onToggle={toggle} />
+  const secs = timer ? Math.max(0, Math.round((timer - now) / 1000)) : 1500
+
+  const home = () => {
+    const xp = xpOf(S), lv = Math.floor(xp / 100), C = 2 * Math.PI * 45
+    const w = S.week
+    const hero = (
+      <div className="card hero">
+        <svg className="ring" viewBox="0 0 110 110" style={{ '--c': C, '--o': C * (1 - pct / 100) }}>
+          <circle className="bg" cx="55" cy="55" r="45" /><circle className="fg" cx="55" cy="55" r="45" />
+          <text x="55" y="62" textAnchor="middle">{pct}%</text>
+        </svg>
+        <div>
+          <b style={{ fontSize: '1.25rem' }}>Level {lv + 1}: {LV[Math.min(lv, 4)]}</b>
+          <div className="mute">{doneN} of {N} tasks done</div>
+          <div className="bar" style={{ marginTop: 8 }}><i style={{ width: `${xp % 100}%` }} /></div>
+          <div className="mute">{xp} XP, {100 - (xp % 100)} to next level</div>
+          <div className="chips"><span className="chip">🔥 {streak(S)}-day streak</span><span className="chip">🎯 {S.focus || 0} focus sessions</span></div>
+        </div>
+      </div>
+    )
+    const message = msg && <div className="msg">{msg}</div>
+    if (w >= S.weeks) return <>{hero}{message}<div className="card"><h2 style={{ marginTop: 0 }}>Roadmap complete</h2><p>Add your projects in the Portfolio tab, then use the Jobs tab. Unfinished tasks are still listed under Roadmap.</p></div></>
+    const [a, b] = rng(w, S)
+    const carry = []
+    for (let i = 0; i < a; i++) if (!S.done[i]) carry.push(i)
+    const cur = []
+    for (let i = a; i < b; i++) cur.push(i)
+    return (
+      <>
+        {hero}{message}
+        <h2>Week {w + 1} of {S.weeks}</h2>
+        {carry.length > 0 && <div className="card"><b>Carried over</b>{carry.map(row)}</div>}
+        <div className="card"><b>This week</b>{cur.map(row)}</div>
+        <div className="card top">
+          <div><b>Focus timer</b><div className="clock">{mmss(secs)}</div></div>
+          <button onClick={() => timer ? setTimer(null) : (setNow(Date.now()), setTimer(Date.now() + 1500000))}>{timer ? 'Stop' : 'Start 25 min'}</button>
+        </div>
+        <label htmlFor="note">Weekly check-in: what went well, what got in the way?</label>
+        <textarea id="note" value={note} onChange={e => setNote(e.target.value)} />
+        <p style={{ marginTop: 12 }}><button onClick={finish}>Finish week {w + 1}</button></p>
+      </>
+    )
+  }
+
+  const road = () => [...Array(S.weeks)].map((_, w) => {
+    const [a, b] = rng(w, S)
+    const ids = []
+    for (let i = a; i < b; i++) ids.push(i)
+    return <div key={w} className={`card wk ${w === S.week ? 'cur' : ''}`}><b>Week {w + 1}</b>{w === S.week && <b className="tag">Now</b>}{ids.map(row)}</div>
+  })
+
+  const addProj = () => {
+    if (!proj.t.trim()) return
+    setS({ ...S, projects: [...S.projects, { t: proj.t.trim(), l: proj.l.trim(), d: proj.d.trim() }] })
+    setProj({ t: '', l: '', d: '' })
+  }
+  const port = () => (
+    <>
+      <h2 style={{ marginTop: 0 }}>Add a project</h2>
+      <label htmlFor="pt">Title</label><input id="pt" value={proj.t} onChange={e => setProj({ ...proj, t: e.target.value })} />
+      <label htmlFor="pl">Link (GitHub, Drive, live site)</label><input id="pl" type="url" placeholder="https://" value={proj.l} onChange={e => setProj({ ...proj, l: e.target.value })} />
+      <label htmlFor="pd">What did you build or learn?</label><textarea id="pd" value={proj.d} onChange={e => setProj({ ...proj, d: e.target.value })} />
+      <p style={{ marginTop: 12 }}><button onClick={addProj}>Save project</button></p>
+      <h2>Your projects</h2>
+      {!S.projects.length && <p className="mute">Nothing here yet. Finish a task tagged Project and add it above.</p>}
+      {S.projects.map((p, i) => (
+        <div className="card" key={i}>
+          <b>{p.t}</b>
+          {/^https?:\/\//.test(p.l) && <><br /><a href={p.l} {...ext}>{p.l}</a></>}
+          <p>{p.d}</p>
+          <button className="ghost" onClick={() => setS({ ...S, projects: S.projects.filter((_, j) => j !== i) })}>Delete</button>
+        </div>
+      ))}
+    </>
+  )
+
+  const journal = () => (
+    <>
+      <div className="card"><b>Completion by week</b>
+        <div className="wb" style={{ marginTop: 10 }}>
+          {[...Array(S.weeks)].map((_, w) => {
+            const [a, b] = rng(w, S)
+            let d = 0
+            for (let i = a; i < b; i++) if (S.done[i]) d++
+            return <i key={w} title={`Week ${w + 1}`} style={{ height: `${Math.max(5, (d / (b - a)) * 100)}%`, opacity: w <= S.week ? 1 : 0.25 }} />
+          })}
+        </div>
+      </div>
+      <p><button onClick={share}>Copy my progress</button></p>
+      <h2>Check-in journal</h2>
+      {!S.notes.length && <p className="mute">Finish a week to see your reflections here.</p>}
+      {[...S.notes].reverse().map((n, i) => (
+        <div className="card" key={i}><b>Week {n.w + 1}</b> <span className="mute">{Math.round(n.p * 100)}% done</span><p>{n.t || <span className="mute">No note</span>}</p></div>
+      ))}
+    </>
+  )
+
+  const jobs = () => {
+    const k = KW[S.field], q = encodeURIComponent(k + ' fresher')
+    return (
+      <>
+        <div className="card"><b>Search jobs and internships</b>
+          <div className="links">
+            <a href={`https://www.linkedin.com/jobs/search/?keywords=${q}&location=India`} {...ext}>LinkedIn</a>
+            <a href={`https://www.naukri.com/${k.replace(/ /g, '-')}-jobs`} {...ext}>Naukri</a>
+            <a href={`https://www.google.com/search?q=${q}+internship+India`} {...ext}>Google</a>
+            <a href="https://internshala.com/" {...ext}>Internshala</a>
+          </div>
+          <p className="mute">These open search pages on each site, so results stay current.</p>
+        </div>
+        <h2>Before you apply</h2>
+        <div className="card">
+          {CK.map((t, i) => (
+            <label key={i} className={`task ${S.chk[i] ? 'd' : ''}`} style={{ fontWeight: 400, margin: 0 }}>
+              <input type="checkbox" checked={!!S.chk[i]} onChange={e => setS({ ...S, chk: { ...S.chk, [i]: e.target.checked } })} /><span>{t}</span>
+            </label>
+          ))}
+        </div>
+        <h2>Interview questions</h2>
+        {S.field === 'wd'
+          ? IQ.map((x, i) => <details className="card" key={i}><summary><b>{x[0]}</b></summary><p>{x[1]}</p></details>)
+          : <p className="mute">Interview questions for this field are coming soon. Reset and pick Web development to see them.</p>}
+      </>
+    )
+  }
+
+  const views = { home, road, port, jr: journal, jb: jobs }
+  return (
+    <main>
+      <div className="top">
+        <div><b style={{ fontSize: '1.4rem' }}>PathMap</b><div className="mute">{S.name} · {D[S.field].n}</div></div>
+        <span>
+          <button className="ghost" onClick={theme} aria-label="Toggle theme">◐</button>{' '}
+          <button className="ghost" onClick={reset}>{sure ? 'Tap again to erase all data' : 'Reset'}</button>
+        </span>
+      </div>
+      <div className="tabs" role="tablist">
+        {[['home', 'This week'], ['road', 'Roadmap'], ['port', 'Portfolio'], ['jr', 'Journal'], ['jb', 'Jobs']].map(([k, l]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>
+        ))}
+      </div>
+      <div className="in" key={tab}>{views[tab]()}</div>
+      {toast && <div className="toast" key={toast + Math.random()}>{toast}</div>}
+    </main>
+  )
+}
