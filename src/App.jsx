@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { D, R, KW, CK, IQ, N } from './data'
+import { supabase } from './supabase'
 
 const LV = ['Starter', 'Explorer', 'Builder', 'Shipper', 'Job-ready']
 const dk = d => d.toISOString().slice(0, 10)
@@ -77,8 +78,23 @@ function Onboard({ onStart }) {
   )
 }
 
+function Login({ err }) {
+  const go = () => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+  return (
+    <div className="in">
+      <h1>Your first job, in weeks you can count.</h1>
+      <p className="mute">Sign in to save your roadmap and open it on any device.</p>
+      <p style={{ marginTop: 20 }}><button onClick={go}>Continue with Google</button></p>
+      {err && <div className="msg">{err}</div>}
+    </div>
+  )
+}
+
 export default function App() {
-  const [S, setS] = useState(load)
+  const [session, setSession] = useState(undefined)
+  const [S, setS] = useState(null)
+  const [ready, setReady] = useState(false)
+  const [err, setErr] = useState('')
   const [tab, setTab] = useState('home')
   const [msg, setMsg] = useState('')
   const [pop, setPop] = useState(-1)
@@ -89,7 +105,35 @@ export default function App() {
   const [sure, setSure] = useState(false)
   const [proj, setProj] = useState({ t: '', l: '', d: '' })
 
-  useEffect(() => { try { S ? localStorage.setItem('pathmap', JSON.stringify(S)) : localStorage.removeItem('pathmap') } catch { /* ignore */ } }, [S])
+useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  const uid = session?.user?.id
+  useEffect(() => {
+    if (!uid) { setS(null); setReady(false); return }
+    let off = false
+    setReady(false)
+    supabase.from('pathmap_state').select('data').eq('user_id', uid).maybeSingle().then(({ data, error }) => {
+      if (off) return
+      if (error) { setErr(error.message); return }
+      const cloud = data?.data
+      setS(cloud && cloud.field ? cloud : load())
+      setReady(true)
+    })
+    return () => { off = true }
+  }, [uid])
+  useEffect(() => {
+    if (!ready || !uid) return
+    const t = setTimeout(async () => {
+      const r = S
+        ? await supabase.from('pathmap_state').upsert({ user_id: uid, data: S, updated_at: new Date().toISOString() })
+        : await supabase.from('pathmap_state').delete().eq('user_id', uid)
+      if (r.error) setToast('Could not save: ' + r.error.message)
+    }, 600)
+    return () => clearTimeout(t)
+  }, [S, ready, uid])
   useEffect(() => { try { const t = localStorage.getItem('pathmap-theme'); if (t) document.documentElement.dataset.theme = t } catch { /* ignore */ } }, [])
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 1800); return () => clearTimeout(id) }, [toast])
   useEffect(() => {
@@ -138,6 +182,8 @@ export default function App() {
   }
   const reset = () => { if (sure) { setS(null); setSure(false); setTab('home') } else setSure(true) }
 
+  if (session === undefined || (session && !ready && !err)) return <main><p className="mute">Loading…</p></main>
+  if (!session) return <main><Login err={err} /></main>
   if (!S) return <main><Onboard onStart={s => setS(s)} /></main>
 
   const doneN = Object.values(S.done).filter(Boolean).length
@@ -276,7 +322,8 @@ export default function App() {
         <div><b style={{ fontSize: '1.4rem' }}>PathMap</b><div className="mute">{S.name} · {D[S.field].n}</div></div>
         <span>
           <button className="ghost" onClick={theme} aria-label="Toggle theme">◐</button>{' '}
-          <button className="ghost" onClick={reset}>{sure ? 'Tap again to erase all data' : 'Reset'}</button>
+          <button className="ghost" onClick={reset}>{sure ? 'Tap again to erase all data' : 'Reset'}</button>{' '}
+          <button className="ghost" onClick={() => supabase.auth.signOut()}>Log out</button>
         </span>
       </div>
       <div className="tabs" role="tablist">
