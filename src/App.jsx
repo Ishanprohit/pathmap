@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
 import { D, R, KW, CK, IQ, N } from './data'
 import { supabase } from './supabase'
+import Landing from './Landing'
 
 const LV = ['Starter', 'Explorer', 'Builder', 'Shipper', 'Job-ready']
+const FD = { wd: 'HTML, CSS, JavaScript, React', dm: 'Content, SEO, ads, analytics', da: 'Excel, SQL, dashboards, Python' }
 const dk = d => d.toISOString().slice(0, 10)
 const load = () => { try { return JSON.parse(localStorage.getItem('pathmap') || 'null') } catch { return null } }
 const rng = (w, S) => [Math.floor((w * N) / S.weeks), Math.floor(((w + 1) * N) / S.weeks)]
@@ -20,12 +22,24 @@ const streak = S => {
 }
 const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
 const ext = { target: '_blank', rel: 'noopener noreferrer' }
+const yt = 'https://www.youtube.com/results?search_query='
+
+function Links({ i, S }) {
+  const r = S.field === 'wd' && R[i]
+  if (!r) return null
+  return (
+    <span className="links">
+      <a href={r[0]} {...ext}>Learn</a>
+      <a href={yt + encodeURIComponent(r[1])} {...ext}>Watch</a>
+      <a href={yt + encodeURIComponent(r[1] + ' hindi')} {...ext}>Watch in Hindi</a>
+      <a href={r[2]} {...ext}>Practice</a>
+    </span>
+  )
+}
 
 function Row({ i, S, pop, onToggle }) {
   const m = Math.round((S.hours * 60) / (N / S.weeks))
   const d = S.done[i]
-  const r = S.field === 'wd' && R[i]
-  const yt = 'https://www.youtube.com/results?search_query='
   return (
     <label className={`task ${d ? 'd' : ''} ${pop === i ? 'pop' : ''}`} style={{ fontWeight: 400, margin: 0 }}>
       <input type="checkbox" checked={!!d} onChange={e => onToggle(i, e.target.checked)} />
@@ -33,59 +47,63 @@ function Row({ i, S, pop, onToggle }) {
         {D[S.field].t[i]}
         {isProject(i) && <b className="tag">Project</b>}
         <br /><small className="mute">about {m} min</small>
-        {r && (
-          <span className="links">
-            <a href={r[0]} {...ext}>Learn</a>
-            <a href={yt + encodeURIComponent(r[1])} {...ext}>Watch</a>
-            <a href={yt + encodeURIComponent(r[1] + ' hindi')} {...ext}>Watch in Hindi</a>
-            <a href={r[2]} {...ext}>Practice</a>
-          </span>
-        )}
+        <Links i={i} S={S} />
       </span>
     </label>
   )
 }
 
 function Onboard({ onStart }) {
+  const [st, setSt] = useState(0)
   const [f, setF] = useState({ name: '', field: 'wd', hours: 8, weeks: 12 })
-  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const finish = () => onStart({
+    name: f.name.trim() || 'Friend', field: f.field, hours: +f.hours, weeks: +f.weeks,
+    week: 0, done: {}, notes: [], projects: [], days: [], focus: 0, chk: {}
+  })
   return (
-    <div className="in">
-      <h1>Your first job, in weeks you can count.</h1>
-      <p className="mute">Pick a field and a pace. PathMap gives you a plan, tracks it, and adjusts when life gets in the way.</p>
-      <label htmlFor="nm">Your name</label>
-      <input id="nm" value={f.name} onChange={set('name')} autoComplete="given-name" />
-      <label htmlFor="fd">Field you want to enter</label>
-      <select id="fd" value={f.field} onChange={set('field')}>
-        {Object.entries(D).map(([k, v]) => <option key={k} value={k}>{v.n}</option>)}
-      </select>
-      <label htmlFor="hr">Hours you can give each week</label>
-      <input id="hr" type="number" min="2" max="40" value={f.hours} onChange={set('hours')} />
-      <label htmlFor="wk">Timeline</label>
-      <select id="wk" value={f.weeks} onChange={set('weeks')}>
-        <option value="6">6 weeks (intense)</option>
-        <option value="9">9 weeks</option>
-        <option value="12">12 weeks</option>
-      </select>
-      <p style={{ marginTop: 20 }}>
-        <button onClick={() => onStart({
-          name: f.name.trim() || 'Friend', field: f.field,
-          hours: Math.min(40, Math.max(2, +f.hours || 8)), weeks: +f.weeks,
-          week: 0, done: {}, notes: [], projects: [], days: [], focus: 0, chk: {}
-        })}>Create my roadmap</button>
-      </p>
-    </div>
-  )
-}
-
-function Login({ err }) {
-  const go = () => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
-  return (
-    <div className="in">
-      <h1>Your first job, in weeks you can count.</h1>
-      <p className="mute">Sign in to save your roadmap and open it on any device.</p>
-      <p style={{ marginTop: 20 }}><button onClick={go}>Continue with Google</button></p>
-      {err && <div className="msg">{err}</div>}
+    <div className="in" key={st}>
+      <div className="dots" aria-label={`Step ${st + 1} of 3`}>{[0, 1, 2].map(i => <i key={i} className={i <= st ? 'on' : ''} />)}</div>
+      {st === 0 && (
+        <>
+          <span className="lab">Step 1 of 3</span>
+          <h1>What should we call you, and what do you want to learn?</h1>
+          <label htmlFor="nm">Your name</label>
+          <input id="nm" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoComplete="given-name" />
+          <div className="opts" role="group" aria-label="Field">
+            {Object.entries(D).map(([k, v]) => (
+              <button key={k} className="opt" aria-pressed={f.field === k} onClick={() => setF({ ...f, field: k })}>
+                <b>{v.n}</b><span className="mute">{FD[k]}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {st === 1 && (
+        <>
+          <span className="lab">Step 2 of 3</span>
+          <h1>How many hours can you give each week?</h1>
+          <div className="hrs">{f.hours}<span className="mute"> hrs</span></div>
+          <input type="range" min="2" max="30" value={f.hours} onChange={e => setF({ ...f, hours: +e.target.value })} aria-label="Hours per week" />
+          <p className="mute">Be honest. A smaller plan you finish beats a big one you drop.</p>
+        </>
+      )}
+      {st === 2 && (
+        <>
+          <span className="lab">Step 3 of 3</span>
+          <h1>How fast do you want to go?</h1>
+          <div className="opts" role="group" aria-label="Timeline">
+            {[[6, '6 weeks', 'Intense'], [9, '9 weeks', 'Balanced'], [12, '12 weeks', 'Steady']].map(([w, t, s]) => (
+              <button key={w} className="opt" aria-pressed={f.weeks === w} onClick={() => setF({ ...f, weeks: w })}>
+                <b>{t}</b><span className="mute">{s}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="nav2">
+        {st > 0 && <button className="ghost" onClick={() => setSt(st - 1)}>Back</button>}
+        {st < 2 ? <button onClick={() => setSt(st + 1)}>Next</button> : <button onClick={finish}>Create my roadmap</button>}
+      </div>
     </div>
   )
 }
@@ -105,7 +123,7 @@ export default function App() {
   const [sure, setSure] = useState(false)
   const [proj, setProj] = useState({ t: '', l: '', d: '' })
 
-useEffect(() => {
+  useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
     return () => data.subscription.unsubscribe()
@@ -152,6 +170,7 @@ useEffect(() => {
   const today = () => dk(new Date())
   const addDay = s => (s.days || []).includes(today()) ? s.days : [...(s.days || []), today()]
   const go = t => { setTab(t); setMsg('') }
+  const signIn = () => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
 
   const toggle = (i, on) => {
     setS(s => ({ ...s, done: { ...s.done, [i]: on }, days: on ? addDay(s) : s.days }))
@@ -166,7 +185,7 @@ useEffect(() => {
     setNote('')
     setMsg(p >= 0.8 ? 'Strong week. Your next tasks are ready.'
       : p >= 0.5 ? 'Solid progress. Unfinished tasks moved to the top of next week.'
-      : 'Slow weeks happen. Nothing is lost: unfinished tasks are carried over. If this pace is too heavy, reset with fewer hours.')
+      : 'Slow weeks happen. Nothing is lost: unfinished tasks are carried over. If this pace is too heavy, start over with fewer hours.')
     setToast('Week finished: +15 XP')
   }
   const theme = () => {
@@ -183,7 +202,7 @@ useEffect(() => {
   const reset = () => { if (sure) { setS(null); setSure(false); setTab('home') } else setSure(true) }
 
   if (session === undefined || (session && !ready && !err)) return <main><p className="mute">Loading…</p></main>
-  if (!session) return <main><Login err={err} /></main>
+  if (!session) return <Landing onSignIn={signIn} err={err} />
   if (!S) return <main><Onboard onStart={s => setS(s)} /></main>
 
   const doneN = Object.values(S.done).filter(Boolean).length
@@ -210,15 +229,28 @@ useEffect(() => {
       </div>
     )
     const message = msg && <div className="msg">{msg}</div>
-    if (w >= S.weeks) return <>{hero}{message}<div className="card"><h2 style={{ marginTop: 0 }}>Roadmap complete</h2><p>Add your projects in the Portfolio tab, then use the Jobs tab. Unfinished tasks are still listed under Roadmap.</p></div></>
+    if (w >= S.weeks) return <>{hero}{message}<div className="card"><h2 style={{ marginTop: 0 }}>Roadmap complete</h2><p>Add your projects in the Projects tab, then use the Jobs tab. Unfinished tasks are still listed under Roadmap.</p></div></>
     const [a, b] = rng(w, S)
     const carry = []
     for (let i = 0; i < a; i++) if (!S.done[i]) carry.push(i)
     const cur = []
     for (let i = a; i < b; i++) cur.push(i)
+    const next = [...carry, ...cur].find(i => !S.done[i])
     return (
       <>
-        {hero}{message}
+        {message}
+        <div className="card next">
+          <span className="lab">{next === undefined ? 'Week complete' : 'Up next'}</span>
+          {next === undefined
+            ? <h2>Everything for this week is done. Write a quick check-in below and finish the week.</h2>
+            : <>
+                <h2>{D[S.field].t[next]}</h2>
+                <small className="mute">about {Math.round((S.hours * 60) / (N / S.weeks))} min{isProject(next) ? ' · Project' : ''}</small>
+                <Links i={next} S={S} />
+                <p style={{ marginTop: 14 }}><button onClick={() => toggle(next, true)}>Mark done</button></p>
+              </>}
+        </div>
+        {hero}
         <h2>Week {w + 1} of {S.weeks}</h2>
         {carry.length > 0 && <div className="card"><b>Carried over</b>{carry.map(row)}</div>}
         <div className="card"><b>This week</b>{cur.map(row)}</div>
@@ -310,7 +342,7 @@ useEffect(() => {
         <h2>Interview questions</h2>
         {S.field === 'wd'
           ? IQ.map((x, i) => <details className="card" key={i}><summary><b>{x[0]}</b></summary><p>{x[1]}</p></details>)
-          : <p className="mute">Interview questions for this field are coming soon. Reset and pick Web development to see them.</p>}
+          : <p className="mute">Interview questions for this field are coming soon. Start over and pick Web development to see them.</p>}
       </>
     )
   }
@@ -319,20 +351,20 @@ useEffect(() => {
   return (
     <main>
       <div className="top">
-        <div><b style={{ fontSize: '1.4rem' }}>PathMap</b><div className="mute">{S.name} · {D[S.field].n}</div></div>
+        <div><span className="lab">PathMap®</span><div style={{ fontSize: '1.3rem', fontWeight: 800 }}>Hi, {S.name}</div><div className="mute">{D[S.field].n}</div></div>
         <span>
           <button className="ghost" onClick={theme} aria-label="Toggle theme">◐</button>{' '}
-          <button className="ghost" onClick={reset}>{sure ? 'Tap again to erase all data' : 'Reset'}</button>{' '}
           <button className="ghost" onClick={() => supabase.auth.signOut()}>Log out</button>
         </span>
       </div>
       <div className="tabs" role="tablist">
-        {[['home', 'This week'], ['road', 'Roadmap'], ['port', 'Portfolio'], ['jr', 'Journal'], ['jb', 'Jobs']].map(([k, l]) => (
+        {[['home', 'Week'], ['road', 'Roadmap'], ['port', 'Projects'], ['jr', 'Journal'], ['jb', 'Jobs']].map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>
         ))}
       </div>
       <div className="in" key={tab}>{views[tab]()}</div>
-      {toast && <div className="toast" key={toast + Math.random()}>{toast}</div>}
+      <p style={{ marginTop: 30 }}><button className="ghost" onClick={reset}>{sure ? 'Tap again to erase all data' : 'Start over'}</button></p>
+      {toast && <div className="toast" key={toast}>{toast}</div>}
     </main>
   )
 }
