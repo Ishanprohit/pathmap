@@ -25,7 +25,7 @@ const ext = { target: '_blank', rel: 'noopener noreferrer' }
 const yt = 'https://www.youtube.com/results?search_query='
 
 function Links({ i, S }) {
-  const r = S.field === 'wd' && R[i]
+  const r = R[S.field] && R[S.field][i]
   if (!r) return null
   return (
     <span className="links">
@@ -340,9 +340,7 @@ export default function App() {
           ))}
         </div>
         <h2>Interview questions</h2>
-        {S.field === 'wd'
-          ? IQ.map((x, i) => <details className="card" key={i}><summary><b>{x[0]}</b></summary><p>{x[1]}</p></details>)
-          : <p className="mute">Interview questions for this field are coming soon. Start over and pick Web development to see them.</p>}
+        {IQ[S.field].map((x, i) => <details className="card" key={i}><summary><b>{x[0]}</b></summary><p>{x[1]}</p></details>)}
       </>
     )
   }
