@@ -68,6 +68,9 @@ details.card summary{cursor:pointer}details.card p{margin:.6em 0 0}
 .hrs{font-size:4.5rem;font-weight:800;letter-spacing:-.04em;line-height:1}
 input[type=range]{padding:0;accent-color:var(--brand)}
 .nav2{display:flex;gap:10px;margin-top:22px}
+.indet{height:6px;border-radius:6px;background:rgba(127,127,127,.22);overflow:hidden;margin-top:18px}
+.indet i{display:block;height:100%;width:40%;background:var(--brand);border-radius:6px;animation:ind 1.1s ease-in-out infinite}
+@keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 /* landing */
 .land{position:relative}
 .pc{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}

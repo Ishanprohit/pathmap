@@ -23,8 +23,20 @@ const streak = S => {
 const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
 const ext = { target: '_blank', rel: 'noopener noreferrer' }
 const yt = 'https://www.youtube.com/results?search_query='
+const enc = encodeURIComponent
+const title = (S, i) => (S.plan ? S.plan[i].t : D[S.field].t[i])
 
 function Links({ i, S }) {
+  if (S.plan) {
+    const q = S.plan[i].q
+    return (
+      <span className="links">
+        <a href={yt + enc(q)} {...ext}>Watch</a>
+        <a href={yt + enc(q + ' hindi')} {...ext}>Watch in Hindi</a>
+        <a href={'https://www.google.com/search?q=' + enc(q + ' tutorial free')} {...ext}>Learn</a>
+      </span>
+    )
+  }
   const r = R[S.field] && R[S.field][i]
   if (!r) return null
   return (
@@ -44,7 +56,7 @@ function Row({ i, S, pop, onToggle }) {
     <label className={`task ${d ? 'd' : ''} ${pop === i ? 'pop' : ''}`} style={{ fontWeight: 400, margin: 0 }}>
       <input type="checkbox" checked={!!d} onChange={e => onToggle(i, e.target.checked)} />
       <span>
-        {D[S.field].t[i]}
+        {title(S, i)}
         {isProject(i) && <b className="tag">Project</b>}
         <br /><small className="mute">about {m} min</small>
         <Links i={i} S={S} />
@@ -55,9 +67,9 @@ function Row({ i, S, pop, onToggle }) {
 
 function Onboard({ onStart }) {
   const [st, setSt] = useState(0)
-  const [f, setF] = useState({ name: '', field: 'wd', hours: 8, weeks: 12 })
+  const [f, setF] = useState({ name: '', field: 'wd', hours: 8, weeks: 12, level: 'beginner', goal: '' })
   const finish = () => onStart({
-    name: f.name.trim() || 'Friend', field: f.field, hours: +f.hours, weeks: +f.weeks,
+    name: f.name.trim() || 'Friend', field: f.field, hours: +f.hours, weeks: +f.weeks, level: f.level, goal: f.goal.trim().slice(0, 200),
     week: 0, done: {}, notes: [], projects: [], days: [], focus: 0, chk: {}
   })
   return (
@@ -81,7 +93,15 @@ function Onboard({ onStart }) {
       {st === 1 && (
         <>
           <span className="lab">Step 2 of 3</span>
-          <h1>How many hours can you give each week?</h1>
+          <h1>Where are you now, and how much time do you have?</h1>
+          <div className="opts" role="group" aria-label="Level">
+            {[['beginner', 'Complete beginner', 'Starting from zero'], ['basics', 'I know the basics', 'Done some tutorials'], ['intermediate', 'Intermediate', 'Built a few things']].map(([k, t, s]) => (
+              <button key={k} className="opt" aria-pressed={f.level === k} onClick={() => setF({ ...f, level: k })}>
+                <b>{t}</b><span className="mute">{s}</span>
+              </button>
+            ))}
+          </div>
+          <label>Hours each week</label>
           <div className="hrs">{f.hours}<span className="mute"> hrs</span></div>
           <input type="range" min="2" max="30" value={f.hours} onChange={e => setF({ ...f, hours: +e.target.value })} aria-label="Hours per week" />
           <p className="mute">Be honest. A smaller plan you finish beats a big one you drop.</p>
@@ -98,6 +118,9 @@ function Onboard({ onStart }) {
               </button>
             ))}
           </div>
+          <label htmlFor="goal">Your goal (optional)</label>
+          <input id="goal" value={f.goal} maxLength={200} placeholder="e.g. first job as a frontend developer" onChange={e => setF({ ...f, goal: e.target.value })} />
+          <p className="mute">Claude builds your plan from this. Free accounts get 2 AI plans a month.</p>
         </>
       )}
       <div className="nav2">
@@ -121,6 +144,7 @@ export default function App() {
   const [now, setNow] = useState(Date.now())
   const [toast, setToast] = useState('')
   const [sure, setSure] = useState(false)
+  const [gen, setGen] = useState(false)
   const [proj, setProj] = useState({ t: '', l: '', d: '' })
 
   useEffect(() => {
@@ -199,11 +223,24 @@ export default function App() {
     const t = `${S.name}’s PathMap: ${D[S.field].n}, week ${Math.min(S.week + 1, S.weeks)} of ${S.weeks}, ${Object.values(S.done).filter(Boolean).length}/${N} tasks done, ${streak(S)}-day streak, ${S.projects.length} projects.`
     ;(navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => setToast('Progress copied'), () => setToast('Copy blocked in this view'))
   }
+  const start = async obj => {
+    setGen(true)
+    let plan = null
+    const fallback = m => setToast(m?.error === 'limit' ? 'Free AI plans for this month are used. Using the standard plan.' : 'AI plan unavailable right now. Using the standard plan.')
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-roadmap', { body: { field: obj.field, level: obj.level, hours: obj.hours, weeks: obj.weeks, goal: obj.goal } })
+      if (!error && data && Array.isArray(data.tasks) && data.tasks.length === N) plan = data.tasks
+      else { let m = null; try { m = await error.context.json() } catch { /* ignore */ } fallback(m) }
+    } catch { fallback(null) }
+    setS(plan ? { ...obj, plan } : obj)
+    setGen(false)
+  }
   const reset = () => { if (sure) { setS(null); setSure(false); setTab('home') } else setSure(true) }
 
   if (session === undefined || (session && !ready && !err)) return <main><p className="mute">Loading…</p></main>
   if (!session) return <Landing onSignIn={signIn} err={err} />
-  if (!S) return <main><Onboard onStart={s => setS(s)} /></main>
+  if (gen) return <main><div className="card in"><span className="lab">Claude is building your roadmap</span><h2 style={{ marginTop: 8 }}>Personalising {D[S?.field || 'wd'].n}…</h2><p className="mute">This takes a few seconds.</p><div className="indet"><i /></div></div></main>
+  if (!S) return <main><Onboard onStart={start} /></main>
 
   const doneN = Object.values(S.done).filter(Boolean).length
   const pct = Math.round((doneN / N) * 100)
@@ -244,7 +281,7 @@ export default function App() {
           {next === undefined
             ? <h2>Everything for this week is done. Write a quick check-in below and finish the week.</h2>
             : <>
-                <h2>{D[S.field].t[next]}</h2>
+                <h2>{title(S, next)}</h2>
                 <small className="mute">about {Math.round((S.hours * 60) / (N / S.weeks))} min{isProject(next) ? ' · Project' : ''}</small>
                 <Links i={next} S={S} />
                 <p style={{ marginTop: 14 }}><button onClick={() => toggle(next, true)}>Mark done</button></p>
@@ -265,12 +302,12 @@ export default function App() {
     )
   }
 
-  const road = () => [...Array(S.weeks)].map((_, w) => {
+  const road = () => <>{S.plan && <p className="lab">Personalised by Claude for your level and hours</p>}{[...Array(S.weeks)].map((_, w) => {
     const [a, b] = rng(w, S)
     const ids = []
     for (let i = a; i < b; i++) ids.push(i)
     return <div key={w} className={`card wk ${w === S.week ? 'cur' : ''}`}><b>Week {w + 1}</b>{w === S.week && <b className="tag">Now</b>}{ids.map(row)}</div>
-  })
+  })}</>
 
   const addProj = () => {
     if (!proj.t.trim()) return
